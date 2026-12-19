@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>RC Truck 1:43 — BLE Controller</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top Status & Connection Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+        <div>
+          <h1>RC Truck 1:43</h1>
+          <p class="subtitle" id="statusText">Terputus — siap scan BLE</p>
+        </div>
+      </div>
+
+      <div class="telemetry-pill" id="telemetryText" title="Telemetri dari ESP32-C3">
+        TELEM: --
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnSettings" class="btn btn-ghost" type="button" title="Pengaturan Tuning">
+          Tuning
+        </button>
+        <button id="btnFullscreen" class="btn btn-ghost" type="button" title="Layar Penuh">
+          Full
+        </button>
+        <button id="btnConnect" class="btn btn-primary" type="button">
+          Connect BLE
+        </button>
+      </div>
+    </header>
+
+    <!-- Warning Banner jika Web Bluetooth tidak tersedia -->
+    <div id="compatBanner" class="compat-banner hidden" role="alert">
+      <strong>Web Bluetooth tidak tersedia di browser ini.</strong>
+      Gunakan <b>Google Chrome di Android/Desktop</b> melalui <b>HTTPS</b> (atau <code>localhost</code>).
+      Di <b>iPhone/iPad (iOS)</b>, buka halaman ini lewat aplikasi <b>Bluefy – Web BLE Browser</b>.
+    </div>
+
+    <!-- Main Cockpit: Throttle (Kiri) | Center HUD & E-STOP | Steering (Kanan) -->
+    <main class="cockpit">
+      <!-- Left: Throttle Stick (Vertical) -->
+      <section class="stick-panel">
+        <div class="stick-header">
+          <span class="stick-label">THROTTLE</span>
+          <span class="stick-value" id="throttleVal">0%</span>
+        </div>
+        <div class="axis-track axis-vertical" id="throttleTrack" aria-label="Throttle Stick">
+          <div class="axis-center-line"></div>
+          <div class="axis-hint hint-top">MAJU</div>
+          <div class="axis-hint hint-bottom">MUNDUR</div>
+          <div class="axis-thumb" id="throttleThumb"></div>
+        </div>
+      </section>
+
+      <!-- Center: Live HUD, Quick Power Limit, E-STOP -->
+      <section class="center-console">
+        <div class="hud-card">
+          <div class="hud-row">
+            <span>Rate Kirim</span>
+            <strong id="txRateVal">0 Hz</strong>
+          </div>
+          <div class="hud-row">
+            <span>Paket Terkirim</span>
+            <strong id="txCountVal">0</strong>
+          </div>
+          <div class="hud-row">
+            <span>Limit Gas</span>
+            <strong id="powerLimitBadge">70%</strong>
+          </div>
+        </div>
+
+        <div class="quick-slider">
+          <label for="powerSlider">Batas Kecepatan (Skala 1:43)</label>
+          <input id="powerSlider" type="range" min="20" max="100" step="5" value="70" />
+        </div>
+
+        <button id="btnEstop" class="btn-estop" type="button">
+          E-STOP
+        </button>
+
+        <p class="desktop-hint">Desktop: W/S Gas &bull; A/D Belok &bull; Space Stop</p>
+      </section>
+
+      <!-- Right: Steering Stick (Horizontal) -->
+      <section class="stick-panel">
+        <div class="stick-header">
+          <span class="stick-label">STEERING</span>
+          <span class="stick-value" id="steeringVal">0%</span>
+        </div>
+        <div class="axis-track axis-horizontal" id="steeringTrack" aria-label="Steering Stick">
+          <div class="axis-center-line"></div>
+          <div class="axis-hint hint-left">KIRI</div>
+          <div class="axis-hint hint-right">KANAN</div>
+          <div class="axis-thumb" id="steeringThumb"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tuning Drawer / Modal -->
+    <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="settingsTitle">Tuning Kendali (Tersimpan Otomatis)</h2>
+          <button id="btnCloseSettings" class="btn btn-ghost" type="button">Tutup</button>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-label-row">
+            <label for="trimSlider">Steering Trim (Luruskan Roda)</label>
+            <strong id="trimVal">0</strong>
+          </div>
+          <input id="trimSlider" type="range" min="-25" max="25" step="1" value="0" />
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-label-row">
+            <label for="expoSlider">Expo Kehalusan (0% Linear – 60% Halus)</label>
+            <strong id="expoVal">25%</strong>
+          </div>
+          <input id="expoSlider" type="range" min="0" max="60" step="5" value="25" />
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-label-row">
+            <label for="deadzoneSlider">Deadzone Joystick</label>
+            <strong id="deadzoneVal">5%</strong>
+          </div>
+          <input id="deadzoneSlider" type="range" min="0" max="15" step="1" value="5" />
+        </div>
+
+        <div class="setting-toggles">
+          <label class="toggle-row">
+            <input id="invertSteering" type="checkbox" />
+            <span>Balik Arah Steering (Invert)</span>
+          </label>
+          <label class="toggle-row">
+            <input id="invertThrottle" type="checkbox" />
+            <span>Balik Arah Throttle (Invert)</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btnResetSettings" class="btn btn-ghost" type="button">Reset Default</button>
+          <span class="proto-note">Protokol: Biner 3-Byte [0xAA, S, T] @ 30 Hz</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
