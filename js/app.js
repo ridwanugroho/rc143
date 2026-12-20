@@ -7,6 +7,8 @@ const TX_INTERVAL_MS = 33; // ~30 Hz (sangat aman terhadap Failsafe 500ms di ESP
 const DEFAULT_SETTINGS = Object.freeze({
   maxPower: 70,
   trim: 0,
+  steeringLeftCutoff: 100,
+  steeringRightCutoff: 100,
   expo: 25,
   deadzone: 5,
   invertSteering: false,
@@ -85,6 +87,10 @@ const els = {
   powerSlider: document.getElementById("powerSlider"),
   trimSlider: document.getElementById("trimSlider"),
   trimVal: document.getElementById("trimVal"),
+  steeringLeftCutoffSlider: document.getElementById("steeringLeftCutoffSlider"),
+  steeringLeftCutoffVal: document.getElementById("steeringLeftCutoffVal"),
+  steeringRightCutoffSlider: document.getElementById("steeringRightCutoffSlider"),
+  steeringRightCutoffVal: document.getElementById("steeringRightCutoffVal"),
   expoSlider: document.getElementById("expoSlider"),
   expoVal: document.getElementById("expoVal"),
   deadzoneSlider: document.getElementById("deadzoneSlider"),
@@ -149,6 +155,12 @@ function syncSettingsUI() {
   els.trimSlider.value = String(settings.trim);
   els.trimVal.textContent = settings.trim > 0 ? `+${settings.trim}` : String(settings.trim);
 
+  els.steeringLeftCutoffSlider.value = String(settings.steeringLeftCutoff);
+  els.steeringLeftCutoffVal.textContent = `${settings.steeringLeftCutoff}%`;
+
+  els.steeringRightCutoffSlider.value = String(settings.steeringRightCutoff);
+  els.steeringRightCutoffVal.textContent = `${settings.steeringRightCutoff}%`;
+
   els.expoSlider.value = String(settings.expo);
   els.expoVal.textContent = `${settings.expo}%`;
 
@@ -172,6 +184,12 @@ els.powerSlider.addEventListener("input", () =>
 );
 els.trimSlider.addEventListener("input", () =>
   updateSetting("trim", Number(els.trimSlider.value))
+);
+els.steeringLeftCutoffSlider.addEventListener("input", () =>
+  updateSetting("steeringLeftCutoff", Number(els.steeringLeftCutoffSlider.value))
+);
+els.steeringRightCutoffSlider.addEventListener("input", () =>
+  updateSetting("steeringRightCutoff", Number(els.steeringRightCutoffSlider.value))
 );
 els.expoSlider.addEventListener("input", () =>
   updateSetting("expo", Number(els.expoSlider.value))
@@ -320,13 +338,29 @@ function computeCommands() {
   });
   const finalThrottle = Math.round((shapedThrottle * settings.maxPower) / 100);
 
-  // Steering: shape + tambahkan trim
+  // Steering: deadzone & expo dulu (sebelum invert), lalu petakan dari trim menuju
+  // batas cutoff kiri (EPA L) dan cutoff kanan (EPA R) secara proporsional.
   const shapedSteering = shapeAxis(rawSteering, {
     deadzone: settings.deadzone,
     expo: settings.expo,
-    invert: settings.invertSteering,
+    invert: false,
   });
-  const finalSteering = Math.max(-100, Math.min(100, shapedSteering + settings.trim));
+
+  const center = settings.trim;
+  const leftTarget = settings.invertSteering
+    ? Math.max(center, settings.steeringLeftCutoff)
+    : Math.min(center, -settings.steeringLeftCutoff);
+  const rightTarget = settings.invertSteering
+    ? Math.min(center, -settings.steeringRightCutoff)
+    : Math.max(center, settings.steeringRightCutoff);
+
+  let finalSteering = center;
+  if (shapedSteering < 0) {
+    finalSteering = Math.round(center + (Math.abs(shapedSteering) / 100) * (leftTarget - center));
+  } else if (shapedSteering > 0) {
+    finalSteering = Math.round(center + (shapedSteering / 100) * (rightTarget - center));
+  }
+  finalSteering = Math.max(-100, Math.min(100, finalSteering));
 
   return { steering: finalSteering, throttle: finalThrottle };
 }
