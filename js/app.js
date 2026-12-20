@@ -1,5 +1,5 @@
-import { BleRcClient } from "./bleClient.js";
-import { AxisStick } from "./joystick.js";
+import { BleRcClient } from "./bleClient.js?v=1.1";
+import { AxisStick } from "./joystick.js?v=1.1";
 
 const STORAGE_KEY = "rc_truck_143_settings_v1";
 const TX_INTERVAL_MS = 33; // ~30 Hz (sangat aman terhadap Failsafe 500ms di ESP32)
@@ -19,7 +19,22 @@ function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    // Pastikan seluruh nilai numerik valid (hindari NaN/undefined dari storage lama)
+    merged.maxPower = Number.isFinite(Number(merged.maxPower)) ? Number(merged.maxPower) : DEFAULT_SETTINGS.maxPower;
+    merged.trim = Number.isFinite(Number(merged.trim)) ? Number(merged.trim) : DEFAULT_SETTINGS.trim;
+    merged.steeringLeftCutoff = Number.isFinite(Number(merged.steeringLeftCutoff))
+      ? Number(merged.steeringLeftCutoff)
+      : DEFAULT_SETTINGS.steeringLeftCutoff;
+    merged.steeringRightCutoff = Number.isFinite(Number(merged.steeringRightCutoff))
+      ? Number(merged.steeringRightCutoff)
+      : DEFAULT_SETTINGS.steeringRightCutoff;
+    merged.expo = Number.isFinite(Number(merged.expo)) ? Number(merged.expo) : DEFAULT_SETTINGS.expo;
+    merged.deadzone = Number.isFinite(Number(merged.deadzone)) ? Number(merged.deadzone) : DEFAULT_SETTINGS.deadzone;
+    merged.invertSteering = Boolean(merged.invertSteering);
+    merged.invertThrottle = Boolean(merged.invertThrottle);
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -179,24 +194,18 @@ function updateSetting(key, value) {
   syncSettingsUI();
 }
 
-els.powerSlider.addEventListener("input", () =>
-  updateSetting("maxPower", Number(els.powerSlider.value))
-);
-els.trimSlider.addEventListener("input", () =>
-  updateSetting("trim", Number(els.trimSlider.value))
-);
-els.steeringLeftCutoffSlider.addEventListener("input", () =>
-  updateSetting("steeringLeftCutoff", Number(els.steeringLeftCutoffSlider.value))
-);
-els.steeringRightCutoffSlider.addEventListener("input", () =>
-  updateSetting("steeringRightCutoff", Number(els.steeringRightCutoffSlider.value))
-);
-els.expoSlider.addEventListener("input", () =>
-  updateSetting("expo", Number(els.expoSlider.value))
-);
-els.deadzoneSlider.addEventListener("input", () =>
-  updateSetting("deadzone", Number(els.deadzoneSlider.value))
-);
+function bindRangeSetting(inputEl, key) {
+  const handler = () => updateSetting(key, Number(inputEl.value));
+  inputEl.addEventListener("input", handler);
+  inputEl.addEventListener("change", handler);
+}
+
+bindRangeSetting(els.powerSlider, "maxPower");
+bindRangeSetting(els.trimSlider, "trim");
+bindRangeSetting(els.steeringLeftCutoffSlider, "steeringLeftCutoff");
+bindRangeSetting(els.steeringRightCutoffSlider, "steeringRightCutoff");
+bindRangeSetting(els.expoSlider, "expo");
+bindRangeSetting(els.deadzoneSlider, "deadzone");
 els.invertSteering.addEventListener("change", () =>
   updateSetting("invertSteering", els.invertSteering.checked)
 );
